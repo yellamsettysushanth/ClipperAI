@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 import time
 import uuid
@@ -6,7 +7,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import streamlit as st
+from PIL import Image
 import engine as e
+import subtitles
 from edits import revise, suggest
 import publish
 
@@ -35,33 +38,137 @@ def store_file(file):
     return target,digest
 
 
+@st.cache_data(show_spinner=False,max_entries=200)
+def still(style_json,layout,source,at,text,wide,font_count):
+    return subtitles.preview(root,e.FF,json.loads(style_json),layout,source,at,text,wide)
+
+
+def subtitle_controls(key,saved_preset,saved,layout,source=None,moments=None,wide=False):
+    """Every subtitle choice beside a still from the real renderer. Returns preset, style."""
+    presets=list(subtitles.PRESETS)
+    saved_preset=saved_preset if saved_preset in presets else "Classic"
+    controls,picture=st.columns([3,2])
+    with controls:
+        preset=st.selectbox("Start from a style",presets,index=presets.index(saved_preset),key=f"sub-{key}-preset",
+                            help="Pick a look, then change anything below.")
+        now=subtitles.resolve(preset,saved if preset==saved_preset else None)
+        # Keys include the preset, so choosing another one resets the controls to its look.
+        k=lambda name:f"sub-{key}-{preset}-{name}"
+        style={}
+        outputs=list(subtitles.OUTPUTS)
+        style["output"]=st.radio("Where should subtitles go?",outputs,index=outputs.index(now["output"]),
+                                 format_func=subtitles.OUTPUTS.get,key=k("output"))
+        text_tab,place_tab,color_tab,motion_tab=st.tabs(["Font","Position","Colors","Words and motion"])
+        with text_tab:
+            with st.expander("Add your own font"):
+                extra=st.file_uploader("Font file (.ttf or .otf)",type=["ttf","otf"],key=f"sub-{key}-font-file")
+                if extra and st.session_state.get(f"sub-{key}-font-added",("",))[0]!=extra.file_id:
+                    try:
+                        st.session_state[f"sub-{key}-font-added"]=(extra.file_id,subtitles.add_font(root,extra.name,extra.getvalue()))
+                    except ValueError as err:
+                        st.error(str(err))
+                if extra and st.session_state.get(f"sub-{key}-font-added",("",))[0]==extra.file_id:
+                    st.success(f"Added. Choose “{st.session_state[f'sub-{key}-font-added'][1]}” in the font list.")
+            families=subtitles.fonts(root)
+            if now["font"] not in families:
+                families=[now["font"],*families]
+            style["font"]=st.selectbox("Font",families,index=families.index(now["font"]),key=k("font"))
+            style["size"]=st.slider("Size",*subtitles.LIMITS["size"],int(now["size"]),key=k("size"))
+            style["spacing"]=st.slider("Letter spacing",*subtitles.LIMITS["spacing"],int(now["spacing"]),key=k("spacing"))
+            x,y,z=st.columns(3)
+            style["bold"]=x.checkbox("Bold",now["bold"],key=k("bold"))
+            style["italic"]=y.checkbox("Italic",now["italic"],key=k("italic"))
+            style["uppercase"]=z.checkbox("ALL CAPS",now["uppercase"],key=k("uppercase"))
+        with place_tab:
+            places=[*subtitles.POSITIONS,"Custom"]
+            style["position"]=st.selectbox("Height on screen",places,index=places.index(now["position"]),key=k("position"),
+                                           help="Choose Custom to place subtitles exactly where you want.")
+            if style["position"]=="Custom":
+                style["x"]=st.slider("Left ↔ right (%)",*subtitles.LIMITS["x"],int(now["x"]),key=k("x"))
+                style["y"]=st.slider("Top ↕ bottom (%)",*subtitles.LIMITS["y"],int(now["y"] if now["position"]=="Custom" else subtitles.POSITIONS[now["position"]]),key=k("y"))
+            else:
+                sides=list(subtitles.ALIGNMENTS)
+                style["align"]=st.radio("Side",sides,index=sides.index(now["align"]),horizontal=True,key=k("align"))
+            if not wide:
+                st.caption("YouTube Shorts shows the title and buttons over the bottom and right edge. Lower third or higher is easier to read there.")
+        with color_tab:
+            x,y=st.columns(2)
+            style["color"]=x.color_picker("Text",now["color"],key=k("color"))
+            style["outline_color"]=y.color_picker("Outline",now["outline_color"],key=k("outline_color"))
+            style["outline"]=st.slider("Outline thickness",*subtitles.LIMITS["outline"],int(now["outline"]),key=k("outline"))
+            style["box"]=st.checkbox("Background box",now["box"],key=k("box"))
+            if style["box"]:
+                style["box_color"]=st.color_picker("Box",now["box_color"],key=k("box_color"))
+                style["box_opacity"]=st.slider("Box strength (%)",*subtitles.LIMITS["box_opacity"],int(now["box_opacity"]),key=k("box_opacity"))
+            else:
+                style["shadow"]=st.slider("Shadow",*subtitles.LIMITS["shadow"],int(now["shadow"]),key=k("shadow"))
+        with motion_tab:
+            style["words"]=st.slider("Words on screen at once",*subtitles.LIMITS["words"],int(now["words"]),key=k("words"),
+                                     help="0 fits about two lines. Use 1–4 for fast Shorts-style subtitles.")
+            style["highlight"]=st.checkbox("Highlight each word as it is spoken",now["highlight"],key=k("highlight"))
+            if style["highlight"]:
+                style["highlight_color"]=st.color_picker("Highlight",now["highlight_color"],key=k("highlight_color"))
+            style["animation"]=st.selectbox("Animation",subtitles.ANIMATIONS,index=subtitles.ANIMATIONS.index(now["animation"]),key=k("animation"))
+    with picture:
+        if style["output"]=="file":
+            st.info("Nothing is drawn on the video. YouTube shows these subtitles in its own style, and viewers can turn them on or off.")
+        else:
+            at,text=0,"Your subtitles will look like this"
+            if moments:
+                spot=st.select_slider("Preview moment",range(len(moments)),format_func=lambda i:f"{int(moments[i][0])//60}:{int(moments[i][0])%60:02d}",
+                                      key=f"sub-{key}-moment") if len(moments)>1 else 0
+                _,at,text=moments[spot]
+            else:
+                text=st.text_input("Preview text",text,key=f"sub-{key}-sample").strip() or text
+            try:
+                picture_bytes=still(json.dumps(subtitles.resolve(preset,style)),layout,str(source) if source else None,at,text,wide,len(families))
+                w,h=Image.open(io.BytesIO(picture_bytes)).size
+                st.image(picture_bytes,width=280 if h>w else min(w,560),caption="Exact preview of the finished subtitles")
+            except Exception as err:
+                st.warning("Preview unavailable: "+str(err))
+    return preset,style
+
+
 with intake:
     st.subheader("Add footage")
     if st.button("Try a sample clip"):
         demo=Path(__file__).resolve().parent/"sample"
         e.enqueue(demo/"wheels.mp4","Wheel speed demo",dict(mode="Edit",layout="Full frame",captions=True,length=12,
-            start=0,angle="Why the smaller wheel spins faster",credit="Clipper.ai studio sample",
+            start=0,caption_style=defaults.get("caption_style","Classic"),subtitles=defaults.get("subtitles",{}),
+            angle="Why the smaller wheel spins faster",credit="Clipper.ai studio sample",
             demo_cues=json.loads((demo/"captions.json").read_text())))
         st.success("Sample queued with provided English captions. Open Queue to follow it.")
-    mode=st.radio("What are you editing?",["Existing clips","Full recordings"],horizontal=True)
+    mode=st.radio("What are you editing?",["Add subtitles to my finished video","Existing clips","Full recordings"],horizontal=True,
+        captions=["Your edit stays the same: no trimming or cropping","Trim and shape short clips","Find highlights in long footage"])
+    whole=mode=="Add subtitles to my finished video"
     files=st.file_uploader("Drop videos here",type=["mp4","mov","mkv","ts","webm","m4v"],accept_multiple_files=True)
     paths=st.text_area("Or paste local file paths, one per line",placeholder="Use a local path for large recordings.")
     link=st.text_input("Source link or streamer credit",placeholder="YouTube video/live link, Twitch link, or creator name")
-    import_link=st.checkbox("Import video from this YouTube link",value=False,help="A live broadcast downloads until it ends; then highlights are suggested.")
+    import_link=not whole and st.checkbox("Import video from this YouTube link",value=False,help="A live broadcast downloads until it ends; then highlights are suggested.")
     overnight = import_link and st.checkbox("Overnight Shorts · automatically upload privately to YouTube Studio",
         help="After the broadcast finishes, scan the recording, render selected highlights with captions, and upload them privately.")
     if link and not files and not paths.strip() and not import_link:
-        st.info("Attach the original recording, enter its local path, or choose YouTube link import.")
+        st.info("Attach the original recording or enter its local path." if whole else "Attach the original recording, enter its local path, or choose YouTube link import.")
     angle=st.text_input("Story or working title",placeholder="What should the viewer notice?")
     a,b,c=st.columns(3)
-    layout=a.selectbox("Vertical layout",["Full frame","Center crop"],index=int(defaults.get("layout")=="Center crop"))
-    caps=b.checkbox("Generate captions",defaults.get("captions",True))
-    length=c.number_input("Maximum clip length (seconds)",5,3600,45)
-    caption_style=st.selectbox("Caption style",list(e.CAPTION_STYLES),index=list(e.CAPTION_STYLES).index(defaults.get("caption_style","Classic")) if defaults.get("caption_style") in e.CAPTION_STYLES else 0,disabled=not caps)
+    layouts=["Full frame","Center crop","Original shape"]
+    layout=a.selectbox("Video shape",layouts,index=2 if whole else layouts.index(defaults["layout"]) if defaults.get("layout") in layouts else 0,key="layout"+str(whole),
+        help="Full frame and Center crop make a vertical Short. Original shape keeps the video as you made it.")
+    caps=whole or b.checkbox("Generate subtitles",defaults.get("captions",True))
+    length=45 if whole else c.number_input("Maximum clip length (seconds)",5,3600,45)
+    if overnight and layout=="Original shape":
+        st.info("Overnight Shorts are vertical, so Full frame will be used.")
+        layout="Full frame"
+    caption_style,subtitle_style=defaults.get("caption_style","Classic"),defaults.get("subtitles",{})
+    if caps:
+        with st.container(border=True):
+            st.subheader("Subtitles")
+            wide=layout=="Original shape" and st.radio("Preview shape",["Wide","Vertical"],horizontal=True)=="Wide"
+            caption_style,subtitle_style=subtitle_controls("import",caption_style,subtitle_style,layout,wide=wide)
     count=st.number_input("Highlights per recording",1,50,3) if mode=="Full recordings" or import_link else 1
     rank_model=st.text_input("Optional Ollama model for transcript-based highlights",placeholder="Leave blank to rank by audio changes") if mode=="Full recordings" else ""
     if st.button("Remember style"):
-        defaults_path.write_text(json.dumps(dict(layout=layout,captions=caps,caption_style=caption_style)))
+        defaults_path.write_text(json.dumps(dict(layout=layout,captions=caps,caption_style=caption_style,subtitles=subtitle_style)))
         st.success("Style saved.")
     if st.button("Add to queue",type="primary"):
         try:
@@ -87,8 +194,8 @@ with intake:
                 raise ValueError("Add a recording first.")
             for p,name,d in sources:
                 e.enqueue(p,name,dict(mode="Fetch" if import_link else "Discover" if mode=="Full recordings" else "Edit",
-                    overnight=overnight,url=p if import_link else "",layout=layout,auto_trim=True,ranking_model=rank_model,captions=caps,
-                    caption_style=caption_style,length=min(60,length) if overnight else length,count=count,start=0,credit=link,angle=angle,
+                    overnight=overnight,url=p if import_link else "",layout=layout,auto_trim=not whole,keep_quality=whole,ranking_model=rank_model,captions=caps,
+                    caption_style=caption_style,subtitles=subtitle_style,length=e.duration(p) if whole else min(60,length) if overnight else length,count=count,start=0,credit=link,angle=angle,
                     auto_publish=overnight or bool(posting.get("enabled") and (root/"token.json").exists()),
                     post_visibility="private" if overnight else posting.get("visibility","private"),post_footer=posting.get("footer","")),d)
             st.success(f"Added {len(sources)} to the queue. Open Queue for progress.")
@@ -153,16 +260,26 @@ with review:
         else:
             left,right=st.columns([1,2])
             video=root/j/"preview.mp4"
-            left.video(str(video))
+            capfile=root/j/"captions.srt"
+            webfile=root/j/"captions.vtt"
+            stem=Path(r["name"]).stem
+            separate=subtitles.resolve(opt.get("caption_style","Classic"),opt.get("subtitles"))["output"]=="file"
+            left.video(str(video),subtitles=str(webfile) if separate and webfile.exists() else None)
             with video.open("rb") as f:
-                left.download_button("Download MP4",f,file_name=Path(r["name"]).stem+"-short.mp4",mime="video/mp4")
+                left.download_button("Download MP4",f,file_name=stem+("-short.mp4" if res.get("short",True) else "-subtitled.mp4"),mime="video/mp4")
+            if capfile.exists():
+                left.download_button("Download YouTube subtitles (.srt)",capfile.read_bytes(),file_name=stem+".srt",mime="application/x-subrip",key="srt"+j)
+                if webfile.exists():
+                    left.download_button("Download web subtitles (.vtt)",webfile.read_bytes(),file_name=stem+".vtt",mime="text/vtt",key="vtt"+j)
+                left.caption("In YouTube Studio, open the video's Subtitles page, choose Upload file, then With timing.")
             with right:
                 st.write(f"Source starts at {res['start']:.1f}s · {res['duration']:.1f}s · {opt['layout']}")
                 st.caption(res.get("reason",""))
                 for n in res["notes"]:
                     st.warning(n)
-                capfile=root/j/"captions.srt"
-                if capfile.exists():
+                cuefile=root/j/"cues.json"
+                data=json.loads(cuefile.read_text(encoding="utf-8")) if cuefile.exists() else None
+                if capfile.exists() and not data:
                     with st.expander("Read captions"):
                         st.text(capfile.read_text())
                 model=st.text_input("Optional local Ollama model",placeholder="Installed model name",key="model"+j)
@@ -177,20 +294,52 @@ with review:
                 if st.session_state.get("draftscript"+j):
                     st.write(st.session_state["draftscript"+j])
                 instruction=st.text_input("Change the edit",placeholder="Start 3 seconds earlier",key="edit"+j)
-                revised_style=st.selectbox("Caption style",list(e.CAPTION_STYLES),index=list(e.CAPTION_STYLES).index(opt.get("caption_style","Classic")) if opt.get("caption_style","Classic") in e.CAPTION_STYLES else 0,key="style"+j)
                 speech=st.audio_input("Optional voiceover",key="speech"+j)
-                if st.button("Render revised draft",key="render"+j):
-                    try:
-                        changed=revise(opt,instruction,e.duration(Path(r["source"])),model) if instruction.strip() else dict(opt)
-                        if speech:
-                            changed["voice"]=str(store_file(speech)[0])
-                        changed["caption_style"]=revised_style
-                        if not instruction.strip() and not speech and changed==opt:
-                            raise ValueError("Change the caption style, add an edit instruction, or record a voiceover.")
-                        e.enqueue(r["source"],r["name"],changed)
-                        st.success("Revision queued. Your previous preview is saved.")
-                    except Exception as err:
-                        st.error(str(err))
+            st.subheader("Subtitles")
+            caps_on=st.checkbox("Show subtitles in this draft",bool(opt.get("captions")),key="capson"+j)
+            style_name,style,lines,table=opt.get("caption_style","Classic"),opt.get("subtitles",{}),[],[]
+            if caps_on:
+                if data:
+                    lines=subtitles.split([subtitles.cue(**c) for c in data["cues"]])
+                    for c in lines:
+                        c.update(start=round(c["start"],2),end=round(c["end"],2))
+                    before=[dict(start=c["start"],end=c["end"],text=c["text"]) for c in lines]
+                    with st.expander("Fix the words or timing",expanded=False):
+                        st.caption("Click a cell to change it. Add a row at the bottom, or select rows to delete them. Times are seconds from the start of this draft.")
+                        table=st.data_editor(before,num_rows="dynamic",key="words"+j,column_config={
+                            "start":st.column_config.NumberColumn("Start",min_value=0.0,step=.01,format="%.2f",width="small"),
+                            "end":st.column_config.NumberColumn("End",min_value=0.0,step=.01,format="%.2f",width="small"),
+                            "text":st.column_config.TextColumn("Subtitle",width="large")})
+                original=Path(r["source"])
+                moments=[(c["start"],res["start"]+(c["start"]+c["end"])/2,c["text"]) for c in lines] if original.is_file() else []
+                style_name,style=subtitle_controls("review"+j,opt.get("caption_style","Classic"),opt.get("subtitles",{}),opt["layout"],
+                    original if moments else None,moments,wide=False)
+            if st.button("Render revised draft",key="render"+j,type="primary"):
+                try:
+                    # Wording already includes earlier replacements and sample captions.
+                    base={key:value for key,value in opt.items() if not data or key not in ("replace_from","replace_to","demo_cues","cues_file")}
+                    changed=revise(base,instruction,e.duration(Path(r["source"])),model) if instruction.strip() else dict(base)
+                    if speech:
+                        changed["voice"]=str(store_file(speech)[0])
+                    changed["captions"]=caps_on if caps_on!=bool(opt.get("captions")) else changed.get("captions",caps_on)
+                    edited=bool(caps_on and data and table!=before)
+                    same_style=subtitles.resolve(style_name,style)==subtitles.resolve(opt.get("caption_style","Classic"),opt.get("subtitles"))
+                    if not instruction.strip() and not speech and not edited and same_style and caps_on==bool(opt.get("captions")):
+                        raise ValueError("Change the subtitles, add an edit instruction, or record a voiceover.")
+                    changed.update(caption_style=style_name,subtitles=style)
+                    if data:
+                        kept=dict(data,edited=edited or data.get("edited",False))
+                        if edited:
+                            kept["cues"]=subtitles.apply_edits(lines,table)
+                        folder=root/"subtitles"
+                        folder.mkdir(exist_ok=True)
+                        target=folder/(uuid.uuid4().hex+".json")
+                        target.write_text(json.dumps(kept),encoding="utf-8")
+                        changed["cues_file"]=str(target)
+                    e.enqueue(r["source"],r["name"],changed)
+                    st.success("Revision queued. Your previous preview is saved.")
+                except Exception as err:
+                    st.error(str(err))
 
 with youtube:
     st.subheader("Approve uploads")

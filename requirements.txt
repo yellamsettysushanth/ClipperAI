@@ -3,3 +3,4 @@ faster-whisper>=1.1,<2
 google-api-python-client>=2.120,<3
 google-auth-oauthlib>=1.2,<2
 yt-dlp>=2025.10
+fonttools>=4.50,<5

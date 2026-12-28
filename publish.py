@@ -3,6 +3,7 @@ import os
 import json
 from pathlib import Path
 from engine import ROOT, update
+from subtitles import resolve
 
 SCOPES=["https://www.googleapis.com/auth/youtube.force-ssl"]
 
@@ -54,9 +55,11 @@ def post(api,job,title,description,visibility,when=None):
         update(j,video_id=vid)
     else:
         api.videos().update(part="snippet",body={"id":vid,"snippet":snippet}).execute()
-    # Subtitles are already burned into the MP4. Attach a selectable track as well.
+    # Attach a track viewers can turn on, unless the editor chose on-video subtitles only.
     srt=ROOT/j/"captions.srt"
-    if srt.exists() and srt.stat().st_size:
+    opt=json.loads(job["opts"])
+    output=resolve(opt.get("caption_style","Classic"),opt.get("subtitles"))["output"]
+    if output!="burn" and srt.exists() and srt.stat().st_size:
         tracks=api.captions().list(part="snippet",videoId=vid).execute().get("items",[])
         if not any(t["snippet"]["name"]=="Clipper.ai" for t in tracks):
             lang=json.loads(job["result"]).get("language") or "en"

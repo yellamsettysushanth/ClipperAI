@@ -12,6 +12,27 @@
    Play or download the result. The included sample has supplied timed captions;
    your own videos use local speech recognition. Its model downloads on first use.
 
+## Add subtitles to a finished video
+1. In **Import**, keep **Add subtitles to my finished video** selected and drop in your
+   video. For files above 512 MB, paste the file's path instead.
+2. Choose the look. The preview beside the controls is drawn by the same renderer as
+   the finished video.
+   - **Font:** 9 included fonts, common Mac fonts, or your own .ttf/.otf file, plus size,
+     letter spacing, bold, italic and ALL CAPS.
+   - **Position:** top to bottom, left/center/right, or Custom to place it exactly.
+   - **Colors:** text, outline, shadow and a see-through background box.
+   - **Words and motion:** words on screen at once, spoken-word highlight, Fade and Pop.
+3. Choose where subtitles go: on the video, in a separate YouTube subtitle file, or both.
+4. Click **Add to queue**. In **Review edits**, fix any wrong words or timing, change the
+   style, then **Render revised draft**. Restyling does not listen to the speech again.
+5. Download the MP4 and the .srt file. In YouTube Studio, open the video's Subtitles page,
+   choose Upload file, then With timing. Uploads from the **YouTube** tab attach the
+   subtitle file for you unless you chose **On the video only**.
+
+This mode never trims or crops. It keeps the video's resolution and frame rate, and does not
+change the sound level. **Remember style** saves your choices for next time.
+Automatic subtitles can mishear words, so read them before publishing.
+
 ## Your clips and recordings
 Drop one or more MP4/MOV/MKV/TS/WebM/M4V files into Import, or paste local paths.
 To import a single YouTube video, Short, or live link, paste it and select **Import video
@@ -33,8 +54,8 @@ attach footage you can use. Play the source on your Mac for long-footage review.
 Full frame fits the whole source in a vertical canvas. Center crop fills the
 portrait frame. The app trims quiet clip edges, normalizes audio, and can burn
 timed captions into the MP4. Automatic captions and scores can be wrong.
-Choose Classic, Bold, Yellow, or Minimal captions when importing. In **Review edits**,
-change the style and render a revised draft; the original preview remains available.
+All subtitle choices above also work for clips. In **Review edits**, change the style and
+render a revised draft; the original preview remains available.
 Check names, framing, and whether the highlight makes sense without context.
 The current editor is optimized for footage with audio. For silent footage, turn
 off captions and use Existing clips. Full recording discovery needs audio.
@@ -49,6 +70,7 @@ you reopen the app. No particular daily throughput has been validated.
 Use one instruction at a time, for example:
 - Keep the facecam
 - Center crop
+- Original shape
 - Start at 5 seconds
 - Trim to 20 seconds
 - Replace "kay" with "Kai"
@@ -100,3 +122,7 @@ Download any MP4 you want to keep independently. Browser-uploaded inputs are
 saved once by file content in the sources subfolder. Clips from the same file
 queued more than once may be flagged for review. This is exact-source detection,
 not visual near-duplicate matching. Each draft has its own output folder.
+
+## Fonts
+The included fonts are licensed under the SIL Open Font License. Their licenses are in the
+fonts folder. Check that you have the right to use any font you add yourself.
