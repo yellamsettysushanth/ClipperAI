@@ -8,3 +8,4 @@ client*.json
 posting.json
 *.sqlite*
 .streamlit/secrets.toml
+windows/ffmpeg/

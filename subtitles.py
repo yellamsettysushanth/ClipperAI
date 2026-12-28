@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 
 BUNDLED = Path(__file__).resolve().parent / "fonts"
-# These ship with macOS. Everything in the fonts folder travels with the app.
+# These ship with macOS and Windows. Everything in the fonts folder travels with the app.
 SYSTEM_FONTS = ["Arial", "Comic Sans MS", "Courier New", "Georgia", "Impact", "Verdana"]
 POSITIONS = {"Top": 10, "Upper third": 28, "Middle": 50, "Lower third": 76, "Bottom": 90}
 ALIGNMENTS = {"Left": 5, "Center": 50, "Right": 95}
@@ -297,7 +297,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 # ---------- video shape ----------
 def probe(file):
     """Displayed width and height, then audio and video codec names. No audio gives an empty name."""
-    info = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(file)], text=True))
+    info = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(file)], encoding="utf-8", errors="replace"))
     video = next((s for s in info["streams"] if s["codec_type"] == "video" and not s.get("disposition", {}).get("attached_pic")), None)
     if not video:
         raise ValueError("This file has no video track.")

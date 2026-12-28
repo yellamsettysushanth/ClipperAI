@@ -5,6 +5,7 @@ import os
 import re
 import sqlite3
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -15,7 +16,7 @@ from pathlib import Path
 
 import subtitles
 
-ROOT = Path(os.environ.get("CLIPPER_HOME", str(Path.home() / "Movies" / "ClipperAI"))).resolve()
+ROOT = Path(os.environ.get("CLIPPER_HOME", str(Path.home() / ("Videos" if sys.platform == "win32" else "Movies") / "ClipperAI"))).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
 DB = ROOT / "studio.sqlite"
 FF = os.getenv("CLIPPER_FFMPEG", "ffmpeg")
@@ -68,14 +69,14 @@ def enqueue(source, name, opts, fingerprint="", job_id=None):
 
 def ff(args, cwd=None):
     run = subprocess.run([FF,"-hide_banner","-nostdin","-loglevel","error","-y",*map(str,args)],
-                         cwd=cwd, capture_output=True, text=True)
+                         cwd=cwd, capture_output=True, encoding="utf-8", errors="replace")
     if run.returncode:
         raise RuntimeError(run.stderr[-2000:])
 
 
 def duration(file):
     return float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration",
-                 "-of","csv=p=0",str(file)],text=True).strip())
+                 "-of","csv=p=0",str(file)],encoding="utf-8",errors="replace").strip())
 
 
 def candidates(wav, total, length, limit):
@@ -209,7 +210,7 @@ def process(job):
     reason = "Your whole video, with its original sound." if opt.get("keep_quality") and not start and length>=total-.1 else f"Selected {length:.1f} seconds from the requested start."
     if opt.get("auto_trim") and length>3:
         scan=subprocess.run([FF,"-hide_banner","-nostdin","-ss",str(start),"-t",str(length),"-i",str(source),
-            "-vn","-af","silencedetect=n=-43dB:d=0.8","-f","null","-"],capture_output=True,text=True)
+            "-vn","-af","silencedetect=n=-43dB:d=0.8","-f","null","-"],capture_output=True,encoding="utf-8",errors="replace")
         intervals=[(float(a),float(b)) for a,b in re.findall(r"silence_start: ([0-9.]+).*?silence_end: ([0-9.]+)",scan.stderr,re.S)]
         lead=max((b for a,b in intervals if a<0.1),default=0)
         tail=min((a for a,b in intervals if b>=length-.15),default=length)
@@ -275,7 +276,7 @@ def process(job):
     picture = ["-vf",vf,"-c:v","libx264","-threads","3","-preset","veryfast","-crf","17" if keep else "22","-pix_fmt","yuv420p"]
     finish = ["-movflags","+faststart","preview.tmp.mp4"]
     if keep:
-        # A finished edit keeps its own sound. Copy it exactly when Macs and YouTube can play it in an MP4.
+        # A finished edit keeps its own sound. Copy it exactly when common players and YouTube can play it in an MP4.
         _,_,sound,codec_name = subtitles.probe(source)
         untouched = start==0 and length>=total-.05 and not voice and sound in ("aac","mp3","")
         if untouched:

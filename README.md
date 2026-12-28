@@ -1,7 +1,17 @@
-# Clipper.ai • Mac edition
+# Clipper.ai for Windows and Mac
 
-## Start here
-1. Unzip the whole folder into Downloads. Keep its files together.
+## Start on Windows
+Needs 64-bit Windows 10 or 11 and an internet connection for the first start.
+1. Download **ClipperAI-Windows.zip**. Right-click it, choose **Extract All**, and open the
+   extracted folder. The app can't run from inside the zip.
+2. Double-click **Start-Windows.bat**. If Windows shows "Windows protected your PC", choose
+   **More info**, then **Run anyway**. Windows shows this for downloaded apps that aren't signed.
+3. The first start downloads Python (if you don't have it), the app's packages and FFmpeg.
+   This can take several minutes. Then the app opens at http://127.0.0.1:8642.
+4. Keep the black window open while you use the app. Close it to stop.
+
+## Start on Mac
+1. Download **ClipperAI-Mac.zip**. Unzip the whole folder into Downloads. Keep its files together.
 2. Double-click **Start.command**. If Finder won't launch it, open Terminal, type
    `bash ` (including the space), drag Start.command into Terminal, and press Return.
 3. Leave that Terminal window running. The launcher opens the local studio in
@@ -17,7 +27,7 @@
    video. For files above 512 MB, paste the file's path instead.
 2. Choose the look. The preview beside the controls is drawn by the same renderer as
    the finished video.
-   - **Font:** 9 included fonts, common Mac fonts, or your own .ttf/.otf file, plus size,
+   - **Font:** 9 included fonts, common Windows and Mac fonts, or your own .ttf/.otf file, plus size,
      letter spacing, bold, italic and ALL CAPS.
    - **Position:** top to bottom, left/center/right, or Custom to place it exactly.
    - **Colors:** text, outline, shadow and a see-through background box.
@@ -42,14 +52,15 @@ ends; this version does not generate highlights while it is still live. YouTube 
 restrict some sources, and you should only use footage you have the right to edit.
 For a long stream.ts or a file above 512 MB, use its path. Browser imports are held
 in memory during transfer; use paths for large batches. There is no fixed number
-of jobs. Input copies, previews and job records use disk space under ~/Movies/ClipperAI.
+of jobs. Input copies, previews and job records use disk space under
+~/Movies/ClipperAI on Mac, or Videos\ClipperAI in your user folder on Windows.
 Keep local path inputs in place until all their revisions finish.
 
 Existing clips go straight to the editor. Full recordings get separate highlight
 suggestions ranked by increases in audio intensity; this default doesn't interpret
 the visuals. For transcript-based suggestions, enter an installed Ollama model name.
 Pick individual highlights to render them. A YouTube or Twitch link supplies credit;
-attach footage you can use. Play the source on your Mac for long-footage review.
+attach footage you can use. Play the source on your computer for long-footage review.
 
 Full frame fits the whole source in a vertical canvas. Center crop fills the
 portrait frame. The app trims quiet clip edges, normalizes audio, and can burn
@@ -61,9 +72,9 @@ The current editor is optimized for footage with audio. For silent footage, turn
 off captions and use Existing clips. Full recording discovery needs audio.
 
 Move queued jobs to the front, follow progress, or retry an individual failure.
-One worker processes video at a time so multiple encodes don't compete for your Mac.
+One worker processes video at a time so multiple encodes don't compete for your computer.
 Progress percentages mark stages; time estimates use finished jobs, not an encoding
-benchmark. Leave the app process and Mac awake. Interrupted edits restart when
+benchmark. Leave the app process and computer awake. Interrupted edits restart when
 you reopen the app. No particular daily throughput has been validated.
 
 ## Revise a draft
@@ -81,7 +92,7 @@ The clip length caps voiceover playback. Use your recording to add your perspect
 rights and the decision to publish remain yours.
 
 Optional: install Ollama from https://ollama.com, start it and download a text
-model appropriate for your Mac. Enter the exact name shown by `ollama list` in
+model appropriate for your computer. Enter the exact name shown by `ollama list` in
 the model field. Clipper.ai asks the local model to interpret more edit commands,
 suggest a script from the transcript, or pick moments in long recordings if enabled
 at import. Model output is text and validated edit settings. The app never runs
@@ -113,7 +124,7 @@ publish already queued drafts.
 Video and audio stay on your computer until you approve uploading. Google sign-in
 uses a desktop OAuth client with the youtube.force-ssl scope (required by caption
 track management). Google credentials and refresh tokens are local to
-~/Movies/ClipperAI. Do not share that folder. To disconnect, revoke the app at
+~/Movies/ClipperAI (Mac) or Videos\ClipperAI (Windows). Do not share that folder. To disconnect, revoke the app at
 https://myaccount.google.com/permissions, close the studio, and remove token.json
 from that folder. For API details, see https://developers.google.com/youtube/v3.
 

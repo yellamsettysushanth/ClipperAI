@@ -19,9 +19,9 @@ st.title("Clipper.ai")
 st.caption("Your editing studio")
 root=e.ROOT
 defaults_path=root/"style.json"
-defaults=json.loads(defaults_path.read_text()) if defaults_path.exists() else {}
+defaults=json.loads(defaults_path.read_text(encoding="utf-8")) if defaults_path.exists() else {}
 posting_path=root/"posting.json"
-posting=json.loads(posting_path.read_text()) if posting_path.exists() else {}
+posting=json.loads(posting_path.read_text(encoding="utf-8")) if posting_path.exists() else {}
 intake,queue,review,youtube=st.tabs(["Import","Queue","Review edits","YouTube"])
 
 def store_file(file):
@@ -136,7 +136,7 @@ with intake:
         e.enqueue(demo/"wheels.mp4","Wheel speed demo",dict(mode="Edit",layout="Full frame",captions=True,length=12,
             start=0,caption_style=defaults.get("caption_style","Classic"),subtitles=defaults.get("subtitles",{}),
             angle="Why the smaller wheel spins faster",credit="Clipper.ai studio sample",
-            demo_cues=json.loads((demo/"captions.json").read_text())))
+            demo_cues=json.loads((demo/"captions.json").read_text(encoding="utf-8"))))
         st.success("Sample queued with provided English captions. Open Queue to follow it.")
     mode=st.radio("What are you editing?",["Add subtitles to my finished video","Existing clips","Full recordings"],horizontal=True,
         captions=["Your edit stays the same: no trimming or cropping","Trim and shape short clips","Find highlights in long footage"])
@@ -168,7 +168,7 @@ with intake:
     count=st.number_input("Highlights per recording",1,50,3) if mode=="Full recordings" or import_link else 1
     rank_model=st.text_input("Optional Ollama model for transcript-based highlights",placeholder="Leave blank to rank by audio changes") if mode=="Full recordings" else ""
     if st.button("Remember style"):
-        defaults_path.write_text(json.dumps(dict(layout=layout,captions=caps,caption_style=caption_style,subtitles=subtitle_style)))
+        defaults_path.write_text(json.dumps(dict(layout=layout,captions=caps,caption_style=caption_style,subtitles=subtitle_style)),encoding="utf-8")
         st.success("Style saved.")
     if st.button("Add to queue",type="primary"):
         try:
@@ -281,13 +281,13 @@ with review:
                 data=json.loads(cuefile.read_text(encoding="utf-8")) if cuefile.exists() else None
                 if capfile.exists() and not data:
                     with st.expander("Read captions"):
-                        st.text(capfile.read_text())
+                        st.text(capfile.read_text(encoding="utf-8"))
                 model=st.text_input("Optional local Ollama model",placeholder="Installed model name",key="model"+j)
                 if st.button("Suggest commentary",key="script"+j):
                     try:
                         if not model:
                             raise ValueError("Select a local Ollama model for a generated script, or record your own take below.")
-                        script=suggest("Write one brief commentary suggestion based only on this transcript. Do not invent visual events. If context is insufficient ask for the editor's observation. JSON key: script. Transcript: "+(capfile.read_text()[:12000] if capfile.exists() else "")+" Editor's angle: "+opt["angle"],model)
+                        script=suggest("Write one brief commentary suggestion based only on this transcript. Do not invent visual events. If context is insufficient ask for the editor's observation. JSON key: script. Transcript: "+(capfile.read_text(encoding="utf-8")[:12000] if capfile.exists() else "")+" Editor's angle: "+opt["angle"],model)
                         st.session_state["draftscript"+j]=str(script["script"])
                     except Exception as err:
                         st.error(str(err))
@@ -352,7 +352,7 @@ with youtube:
                     data=json.loads(client.getvalue())
                     if "installed" not in data:
                         raise ValueError("Choose a Desktop app client JSON.")
-                    (root/"client.json").write_text(json.dumps(data))
+                    (root/"client.json").write_text(json.dumps(data),encoding="utf-8")
                     (root/"client.json").chmod(0o600)
                     (root/"token.json").unlink(missing_ok=True)
                 st.session_state.api=publish.service()
@@ -367,7 +367,7 @@ with youtube:
         auto_visibility=st.selectbox("Automatic visibility",["private","unlisted","public"],index=["private","unlisted","public"].index(posting.get("visibility","private")) if posting.get("visibility") in ("private","unlisted","public") else 0)
         footer=st.text_area("Description footer",value=posting.get("footer",""),help="Source credit from Import is added above this footer.")
         if st.button("Save automatic posting settings"):
-            posting_path.write_text(json.dumps({"enabled":auto,"visibility":auto_visibility,"footer":footer}))
+            posting_path.write_text(json.dumps({"enabled":auto,"visibility":auto_visibility,"footer":footer}),encoding="utf-8")
             posting_path.chmod(0o600)
             st.success("Saved for future jobs. Review a private upload before selecting public.")
         choices=[r for r in e.rows() if r["status"] in ("Ready","Needs review","Uploaded","Published","Scheduled")]
