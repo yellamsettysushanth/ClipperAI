@@ -123,7 +123,7 @@ def subtitle_controls(key,saved_preset,saved,layout,source=None,moments=None,wid
             try:
                 picture_bytes=still(json.dumps(subtitles.resolve(preset,style)),layout,str(source) if source else None,at,text,wide,len(families))
                 w,h=Image.open(io.BytesIO(picture_bytes)).size
-                st.image(picture_bytes,width=280 if h>w else min(w,560),caption="Exact preview of the finished subtitles")
+                st.image(picture_bytes,**(dict(width=280) if h>w else {}),caption="Exact preview of the finished subtitles")
             except Exception as err:
                 st.warning("Preview unavailable: "+str(err))
     return preset,style

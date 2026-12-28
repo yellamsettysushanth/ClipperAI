@@ -1,47 +1,89 @@
 # Clipper.ai for Windows and Mac
 
-## Start on Windows
-Needs 64-bit Windows 10 or 11 and an internet connection for the first start.
-1. Download **ClipperAI-Windows.zip**. Right-click it, choose **Extract All**, and open the
-   extracted folder. The app can't run from inside the zip.
+Add subtitles to your videos and get them ready for YouTube. Pick the font, size, color and
+position, fix any wrong words, and download the finished video. It runs on your own computer.
+
+## Download
+
+| Your computer | Download | Start it with |
+|---|---|---|
+| **Windows** 10 or 11 (64-bit) | [ClipperAI-Windows.zip](https://github.com/yellamsettysushanth/ClipperAI/raw/main/ClipperAI-Windows.zip) | `Start-Windows.bat` |
+| **Mac** | [ClipperAI-Mac.zip](https://github.com/yellamsettysushanth/ClipperAI/raw/main/ClipperAI-Mac.zip) | `Start.command` |
+
+## Open the app
+
+### Windows
+1. Right-click the zip, choose **Extract All**, and open the extracted folder. The app can't run
+   from inside the zip.
 2. Double-click **Start-Windows.bat**. If Windows shows "Windows protected your PC", choose
    **More info**, then **Run anyway**. Windows shows this for downloaded apps that aren't signed.
-3. The first start downloads Python (if you don't have it), the app's packages and FFmpeg.
-   This can take several minutes. Then the app opens at http://127.0.0.1:8642.
-4. Keep the black window open while you use the app. Close it to stop.
+3. Wait while it sets itself up. The first start downloads Python (if you don't have it), the
+   app's packages and FFmpeg, which can take several minutes.
+4. The app opens in your browser at http://127.0.0.1:8642. Keep the black window open while you
+   use it. Close it to stop.
 
-## Start on Mac
-1. Download **ClipperAI-Mac.zip**. Unzip the whole folder into Downloads. Keep its files together.
-2. Double-click **Start.command**. If Finder won't launch it, open Terminal, type
-   `bash ` (including the space), drag Start.command into Terminal, and press Return.
-3. Leave that Terminal window running. The launcher opens the local studio in
-   your browser at http://127.0.0.1:8642. Your existing Clip Watcher tabs can
-   stay open. First launch downloads Python packages and FFmpeg with caption support
-   through Homebrew. Internet and Homebrew are needed for setup.
-4. Click **Try a sample clip**. Open **Queue**, then **Review edits → Refresh drafts**.
-   Play or download the result. The included sample has supplied timed captions;
-   your own videos use local speech recognition. Its model downloads on first use.
+### Mac
+1. Install [Homebrew](https://brew.sh) if you don't have it.
+2. Unzip the download and keep the files together in one folder.
+3. Double-click **Start.command**. If it won't open, open Terminal, type `bash ` (including the
+   space), drag Start.command into the window, and press Return.
+4. Wait while it sets itself up. The first start can take several minutes, and much longer on
+   older Intel Macs.
+5. The app opens in your browser at http://127.0.0.1:8642. Keep the Terminal window open while
+   you use it.
 
-## Add subtitles to a finished video
-1. In **Import**, keep **Add subtitles to my finished video** selected and drop in your
-   video. For files above 512 MB, paste the file's path instead.
-2. Choose the look. The preview beside the controls is drawn by the same renderer as
-   the finished video.
-   - **Font:** 9 included fonts, common Windows and Mac fonts, or your own .ttf/.otf file, plus size,
-     letter spacing, bold, italic and ALL CAPS.
-   - **Position:** top to bottom, left/center/right, or Custom to place it exactly.
-   - **Colors:** text, outline, shadow and a see-through background box.
-   - **Words and motion:** words on screen at once, spoken-word highlight, Fade and Pop.
-3. Choose where subtitles go: on the video, in a separate YouTube subtitle file, or both.
-4. Click **Add to queue**. In **Review edits**, fix any wrong words or timing, change the
-   style, then **Render revised draft**. Restyling does not listen to the speech again.
-5. Download the MP4 and the .srt file. In YouTube Studio, open the video's Subtitles page,
-   choose Upload file, then With timing. Uploads from the **YouTube** tab attach the
-   subtitle file for you unless you chose **On the video only**.
+## How to add subtitles to your video
+
+### 1. Add your video
+In **Import**, keep **Add subtitles to my finished video** selected and drop in your video. If it
+is over 512 MB, paste the file's path instead.
+
+![The Import page with the finished video option selected](docs/1-add-video.png)
+
+### 2. Choose how the subtitles look
+Start from a ready-made style, then change anything you like. The preview shows how it will look.
+
+![Subtitle controls beside a live preview](docs/2-choose-style.png)
+
+- **Font:** 9 included fonts, common Windows and Mac fonts, or your own .ttf/.otf file, plus
+  size, letter spacing, bold, italic and ALL CAPS.
+- **Position:** top to bottom, left/center/right, or Custom to place it exactly.
+- **Colors:** text, outline, shadow and a see-through background box.
+- **Words and motion:** words on screen at once, spoken-word highlight, Fade and Pop.
+- **Where should subtitles go?** On the video, in a separate YouTube subtitle file, or both.
+
+**Remember style** saves your choices for next time.
+
+### 3. Make the video
+Click **Add to queue** and follow it in **Queue**. The first video takes longer because the speech
+recognition model downloads once.
+
+### 4. Check the words
+Open **Review edits** and click **Refresh drafts**. Automatic subtitles can mishear words, so open
+**Fix the words or timing** and correct any mistakes. Then click **Render revised draft**.
+
+![The table for correcting subtitle words and times](docs/3-fix-words.png)
+
+### 5. Download it
+Click **Download MP4**. For subtitles viewers can turn on or off, also download the **.srt** file.
+In YouTube Studio, open the video's Subtitles page, choose Upload file, then With timing. Uploads
+from the app's **YouTube** tab attach the subtitle file for you unless you chose
+**On the video only**.
 
 This mode never trims or crops. It keeps the video's resolution and frame rate, and does not
-change the sound level. **Remember style** saves your choices for next time.
-Automatic subtitles can mishear words, so read them before publishing.
+change the sound level.
+
+## If something goes wrong
+
+| Problem | Try this |
+|---|---|
+| The browser page doesn't open | Wait for setup to finish, then go to http://127.0.0.1:8642 |
+| An old version opens | Close every older Clipper.ai window, then start the new one |
+| "This video has no sound" | The video needs speech for automatic subtitles |
+| A video failed | Open **Queue**, read the message, and click **Retry** |
+| You want to test it first | Click **Try a sample clip** in **Import** |
+
+# More features
 
 ## Your clips and recordings
 Drop one or more MP4/MOV/MKV/TS/WebM/M4V files into Import, or paste local paths.
