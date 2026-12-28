@@ -32,8 +32,9 @@ function Find-Python {
     foreach ($try in $tries) {
         $ErrorActionPreference = 'Continue'
         $extra = @($try | Select-Object -Skip 1)
-        $found = & $try[0] @extra -c $check 2>$null | Select-Object -First 1
-        if ($LASTEXITCODE -eq 0 -and $found) { return "$found".Trim() }
+        # Collect everything first: stopping the program early would lose its exit code.
+        $found = @(& $try[0] @extra -c $check 2>$null)
+        if ($LASTEXITCODE -eq 0 -and $found.Count -and "$($found[0])".Trim()) { return "$($found[0])".Trim() }
     }
     return $null
 }
@@ -53,7 +54,7 @@ try {
                 throw 'Python is needed. Install Python 3.12 (64-bit) from https://www.python.org/downloads/windows/ and run Start-Windows.bat again.'
             }
             Write-Host 'Installing Python 3.12...'
-            Invoke-Tool 'winget.exe' @('install', '--id', 'Python.Python.3.12', '--exact', '--source', 'winget', '--scope', 'user', '--silent', '--accept-package-agreements', '--accept-source-agreements')
+            Invoke-Tool 'winget.exe' @('install', '--id', 'Python.Python.3.12', '--exact', '--source', 'winget', '--scope', 'user', '--silent', '--disable-interactivity', '--accept-package-agreements', '--accept-source-agreements')
             $python = Find-Python
             if (-not $python) { throw 'Python was installed but could not be found. Close this window and run Start-Windows.bat again.' }
         }

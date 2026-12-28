@@ -133,13 +133,23 @@ def reaction_picks(segments, audio_picks, total, length, count):
     return chosen
 
 
+def speech_samples(audio):
+    # Decode here because the speech package's own reader breaks with some PyAV versions.
+    import numpy
+    run = subprocess.run([FF,"-hide_banner","-nostdin","-loglevel","error","-i",str(audio),"-vn","-ac","1","-ar","16000","-f","s16le","-"],
+                         capture_output=True)
+    if run.returncode:
+        raise RuntimeError(run.stderr.decode("utf-8","replace")[-2000:])
+    return numpy.frombuffer(run.stdout,numpy.int16).astype(numpy.float32)/32768
+
+
 _model = None
 def transcribe(audio, words=False):
     global _model
     if _model is None:
         from faster_whisper import WhisperModel
         _model = WhisperModel("base", device="cpu",compute_type="int8",cpu_threads=3)
-    segments, info = _model.transcribe(str(audio),beam_size=1, vad_filter=True, word_timestamps=words)
+    segments, info = _model.transcribe(speech_samples(audio),beam_size=1, vad_filter=True, word_timestamps=words)
     if words:
         return [subtitles.cue(s.start,s.end,s.text,s.avg_logprob,[(w.start,w.end,w.word) for w in s.words or []])
                 for s in segments if s.text.strip()], info.language
