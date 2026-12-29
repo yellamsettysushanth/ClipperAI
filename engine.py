@@ -1,11 +1,13 @@
-import hashlib
+import functools
 import json
 import math
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -14,6 +16,7 @@ from urllib.parse import urlparse, parse_qs
 from array import array
 from pathlib import Path
 
+import speech
 import subtitles
 
 ROOT = Path(os.environ.get("CLIPPER_HOME", str(Path.home() / ("Videos" if sys.platform == "win32" else "Movies") / "ClipperAI"))).resolve()
@@ -72,6 +75,90 @@ def ff(args, cwd=None):
                          cwd=cwd, capture_output=True, encoding="utf-8", errors="replace")
     if run.returncode:
         raise RuntimeError(run.stderr[-2000:])
+
+
+def ff_progress(args, total, report, cwd=None):
+    """Run FFmpeg and report how much of the video is done."""
+    with tempfile.TemporaryFile() as errors:
+        run = subprocess.Popen([FF,"-hide_banner","-nostdin","-loglevel","error","-nostats","-progress","pipe:1","-y",*map(str,args)],
+                               cwd=cwd,stdout=subprocess.PIPE,stderr=errors,encoding="utf-8",errors="replace")
+        for line in run.stdout:
+            if line.startswith("out_time_us=") and line[12:].strip().isdigit():
+                report(min(1,int(line[12:])/1e6/max(total,.1)))
+        if run.wait():
+            errors.seek(0)
+            raise RuntimeError(errors.read().decode("utf-8","replace")[-2000:])
+
+
+# The first of these that works on this computer is used. Graphics hardware is much quicker than the processor.
+ENCODERS = {
+    "darwin": [("Apple hardware",["-c:v","h264_videotoolbox","-q:v","{q}","-profile:v","high"],(68,60))],
+    "win32": [("NVIDIA hardware",["-c:v","h264_nvenc","-preset","p5","-rc","vbr","-cq","{q}","-b:v","0"],(19,24)),
+              ("Intel hardware",["-c:v","h264_qsv","-preset","medium","-global_quality","{q}"],(19,24)),
+              ("AMD hardware",["-c:v","h264_amf","-quality","quality","-rc","cqp","-qp_i","{q}","-qp_p","{q}"],(19,24))]}
+PROCESSOR = ("processor",["-c:v","libx264","-preset","veryfast","-crf","{q}"],(17,22))
+
+
+@functools.lru_cache(maxsize=1)
+def encoder():
+    for name,args,quality in ENCODERS.get(sys.platform,[]):
+        try:
+            test = [a.format(q=quality[0]) for a in args]
+            ff(["-f","lavfi","-i","testsrc2=s=1280x720:r=30:d=0.5",*test,"-pix_fmt","yuv420p","-f","null","-"])
+            return name,args,quality
+        except RuntimeError:
+            continue
+    return PROCESSOR
+
+
+def video_codecs(keep):
+    """Fast hardware first, then the processor, which always works."""
+    return [[*(a.format(q=quality[0 if keep else 1]) for a in args),"-pix_fmt","yuv420p"]
+            for _,args,quality in ([PROCESSOR] if encoder() is PROCESSOR else [encoder(),PROCESSOR])]
+
+
+def reporter(j, step, low, high):
+    """Show progress without writing to the database on every frame."""
+    last = [0,-1]
+    def report(done):
+        pct = int(low+(high-low)*done)
+        if pct != last[1] and time.time()-last[0] > .5:
+            last[:] = [time.time(),pct]
+            update(j,step=f"{step} · {round(done*100)}%",pct=pct)
+    return report
+
+
+def finished_name(job):
+    stem = re.sub(r'[\\/:*?"<>|\x00-\x1f]+'," ",Path(job["name"]).stem).strip(" .")[:120] or "video"
+    result = json.loads(job["result"] or "{}")
+    return stem+(" - short" if not json.loads(job["opts"]).get("keep_quality") and result.get("short") else " - subtitled")
+
+
+def save_finished(job, result):
+    """Put an easy-to-find copy in the Finished folder. A hard link takes no extra space."""
+    folder = ROOT/"Finished"
+    folder.mkdir(exist_ok=True)
+    base = finished_name(dict(job,result=json.dumps(result)))
+    name, n = base, 2
+    while (folder/(name+".mp4")).exists():
+        name, n = f"{base} {n}", n+1
+    for source, suffix in (("preview.mp4",".mp4"),("captions.srt",".srt")):
+        if (ROOT/job["id"]/source).is_file():
+            try:
+                os.link(ROOT/job["id"]/source,folder/(name+suffix))
+            except OSError:
+                shutil.copyfile(ROOT/job["id"]/source,folder/(name+suffix))
+    return str(folder/(name+".mp4"))
+
+
+def show_folder(path):
+    path = Path(path)
+    if sys.platform == "win32":
+        subprocess.Popen(["explorer","/select,",str(path)] if path.is_file() else ["explorer",str(path)])
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open","-R",str(path)] if path.is_file() else ["open",str(path)])
+    else:
+        subprocess.Popen(["xdg-open",str(path.parent if path.is_file() else path)])
 
 
 def duration(file):
@@ -133,27 +220,10 @@ def reaction_picks(segments, audio_picks, total, length, count):
     return chosen
 
 
-def speech_samples(audio):
-    # Decode here because the speech package's own reader breaks with some PyAV versions.
-    import numpy
-    run = subprocess.run([FF,"-hide_banner","-nostdin","-loglevel","error","-i",str(audio),"-vn","-ac","1","-ar","16000","-f","s16le","-"],
-                         capture_output=True)
-    if run.returncode:
-        raise RuntimeError(run.stderr.decode("utf-8","replace")[-2000:])
-    return numpy.frombuffer(run.stdout,numpy.int16).astype(numpy.float32)/32768
-
-
-_model = None
-def transcribe(audio, words=False):
-    global _model
-    if _model is None:
-        from faster_whisper import WhisperModel
-        _model = WhisperModel("base", device="cpu",compute_type="int8",cpu_threads=3)
-    segments, info = _model.transcribe(speech_samples(audio),beam_size=1, vad_filter=True, word_timestamps=words)
-    if words:
-        return [subtitles.cue(s.start,s.end,s.text,s.avg_logprob,[(w.start,w.end,w.word) for w in s.words or []])
-                for s in segments if s.text.strip()], info.language
-    return [(s.start,s.end,s.text.strip(),s.avg_logprob) for s in segments if s.text.strip()], info.language
+def transcript(source, opt, report=None):
+    """Lines of speech as (start, end, text, confidence), for finding highlights."""
+    cues, _ = speech.transcribe(source,quality=opt.get("quality","fast"),language=opt.get("language",""),hint=opt.get("hint",""),progress=report)
+    return [(c["start"],c["end"],c["text"],c["conf"]) for c in cues]
 
 
 def process(job):
@@ -177,7 +247,7 @@ def process(job):
     total = duration(source)
     if not math.isfinite(total) or total <= 0:
         raise ValueError("Video has no usable duration.")
-    update(j,step="Analyzing recording",pct=10)
+    update(j,step="Reading the video",pct=5)
     if opt["mode"] == "Discover":
         audio = work/"analysis.wav"
         try:
@@ -185,12 +255,12 @@ def process(job):
             picks = candidates(audio,total,opt["length"],opt["count"])
             if opt.get("overnight"):
                 update(j,step="Scanning speech and reactions across the recording",pct=35)
-                segments,_ = transcribe(audio)
+                segments = transcript(source,opt,reporter(j,"Scanning speech",35,90))
                 picks = reaction_picks(segments,picks,total,opt["length"],opt["count"])
             elif opt.get("ranking_model"):
                 from edits import suggest
                 update(j,step="Finding stories in the transcript",pct=40)
-                segments,_=transcribe(audio)
+                segments=transcript(source,opt,reporter(j,"Reading the speech",40,80))
                 stories=[]
                 # Keep each local model request bounded on multi-hour recordings.
                 for k in range(0,len(segments),70):
@@ -232,14 +302,13 @@ def process(job):
     if start < 0 or length <= 0:
         raise ValueError("Trim begins outside this recording.")
     notes = []
-    if job["fingerprint"] and any(r["fingerprint"]==job["fingerprint"] and r["created"]<job["created"] for r in rows()):
+    if not opt.get("keep_quality") and job["fingerprint"] and any(r["fingerprint"]==job["fingerprint"] and r["created"]<job["created"] for r in rows()):
         notes.append("This source file was previously queued.")
     cues,lang = [],""
     voice = opt.get("voice")
     if voice:
-        speech = Path(voice)
-        voice_len = min(duration(speech),length)
-        ff(["-ss",start,"-t",length,"-i",source,"-i",speech,"-filter_complex",
+        voice_len = min(duration(voice),length)
+        ff(["-ss",start,"-t",length,"-i",source,"-i",voice,"-filter_complex",
             f"[0:a]volume=0.2:enable='between(t,0,{voice_len})'[bed];[bed][1:a]amix=inputs=2:duration=first:normalize=0[a]",
             "-map","[a]","-ar","44100",work/"mix.wav"])
     style = subtitles.resolve(opt.get("caption_style","Classic"),opt.get("subtitles"))
@@ -250,61 +319,94 @@ def process(job):
         reusable = abs(saved["start"]-start)<.05
     if opt.get("captions") and saved and saved.get("edited") and not reusable:
         notes.append("The cut or voiceover changed, so subtitles were made again. Check any wording you had corrected.")
+    original,translated = None,""
     if opt.get("captions") and reusable:
-        cues,lang=subtitles.shift([subtitles.cue(**c) for c in saved["cues"]],saved["start"]-start,length),saved["language"]
+        moved=lambda part: subtitles.shift([subtitles.cue(**c) for c in part],saved["start"]-start,length)
+        cues,lang,translated=moved(saved["cues"]),saved["language"],saved.get("translated","")
+        original=moved(saved["original"]) if saved.get("original") else None
+        if original and opt.get("translate","")!=translated:
+            cues,original,translated=original,None,""
     elif opt.get("demo_cues") and opt.get("captions") and not voice:
         cues=subtitles.shift([subtitles.cue(a,b,t) for a,b,t in opt["demo_cues"]],-start,length)
         lang="en"
     elif opt.get("captions"):
         if not voice and not subtitles.probe(source)[2]:
             raise ValueError("This video has no sound, so there is no speech to subtitle.")
-        update(j,step="Transcribing speech",pct=25)
-        ff([*(["-i",work/"mix.wav"] if voice else ["-ss",start,"-i",source]),"-t",length,"-vn","-ac","1","-ar","16000",work/"audio.wav"])
-        try:
-            cues,lang=transcribe(work/"audio.wav",words=True)
-        finally:
-            (work/"audio.wav").unlink(missing_ok=True)
+        update(j,step="Getting the speech model ready (the first time downloads it)",pct=8)
+        speech.fetch(opt.get("quality","accurate"))
+        update(j,step="Listening to the speech",pct=12)
+        heard=[work/"mix.wav",0,length] if voice else [source,start,length]
+        cues,lang=speech.transcribe(*heard,quality=opt.get("quality","accurate"),language=opt.get("language",""),
+                                    hint=opt.get("hint",""),progress=reporter(j,"Listening to the speech",12,60))
         if not cues or any(c["conf"]<-1 for c in cues):
             notes.append("Check the speech captions for missing or uncertain words.")
     if cues and opt.get("replace_from"):
         cues=[subtitles.retext(c,c["text"].replace(opt["replace_from"],opt.get("replace_to",""))) for c in cues]
         cues=[c for c in cues if c["text"]]
-    for old in ("captions.srt","captions.vtt","captions.ass","cues.json"):
+    wanted=opt.get("translate","")
+    if cues and wanted and wanted!=translated and wanted!=lang:
+        update(j,step="Translating (the first time downloads a 3 GB language model)",pct=60)
+        original=cues
+        try:
+            cues=speech.translate(cues,wanted,reporter(j,"Translating",60,75))
+        finally:
+            speech.release()
+        translated=wanted
+        notes.append(f"Translated into {speech.LANGUAGES[wanted]} automatically. Ask someone who speaks it to check the wording.")
+    for old in ("captions.srt","captions.vtt","captions.txt","captions.ass","original.srt","original.vtt","original.txt","cues.json"):
         (work/old).unlink(missing_ok=True)
+    if opt.get("captions"):
+        (work/"cues.json").write_text(json.dumps(dict(start=start,length=length,voice=voice or "",language=lang,cues=cues,
+            translated=translated,original=original,edited=bool(reusable and saved.get("edited")))),encoding="utf-8")
     if cues:
         subtitles.write_tracks(cues,work)
-        (work/"cues.json").write_text(json.dumps(dict(start=start,length=length,voice=voice or "",language=lang,cues=cues,
-            edited=bool(reusable and saved.get("edited")))),encoding="utf-8")
-    update(j,step="Rendering preview",pct=65)
+    if original:
+        subtitles.write_tracks(original,work,"original")
+    if opt.get("draft"):
+        return "Subtitles ready",dict(title=(opt.get("angle") or Path(job["name"]).stem)[:96],notes=notes,language=lang,translated=translated,
+            description="",duration=length,start=start,reason=reason)
+    update(j,step="Making the video",pct=75)
     keep = bool(opt.get("keep_quality"))
     width,height,vf = subtitles.frame(source,opt.get("layout","Full frame"),keep)
     if cues and style["output"]!="file":
         subtitles.install_fonts(ROOT)
         (work/"captions.ass").write_text(subtitles.build_ass(cues,style,width,height),encoding="utf-8")
         vf += ",ass=captions.ass:fontsdir=../fonts"
-    media = ["-ss",start,"-i",source,*(["-i",work/"mix.wav"] if voice else []),"-t",length,"-map","0:v:0","-map","1:a:0" if voice else "0:a:0?"]
-    picture = ["-vf",vf,"-c:v","libx264","-threads","3","-preset","veryfast","-crf","17" if keep else "22","-pix_fmt","yuv420p"]
-    finish = ["-movflags","+faststart","preview.tmp.mp4"]
-    if keep:
-        # A finished edit keeps its own sound. Copy it exactly when common players and YouTube can play it in an MP4.
-        _,_,sound,codec_name = subtitles.probe(source)
-        untouched = start==0 and length>=total-.05 and not voice and sound in ("aac","mp3","")
-        if untouched:
-            media = ["-i",source,"-map","0:v:0","-map","0:a:0?"]
-        attempts = [[*picture,"-c:a","aac","-b:a","256k"]]
-        if untouched:
-            attempts.insert(0,[*picture,"-c:a","copy"])
-            if style["output"]=="file" and opt.get("layout")=="Original shape" and codec_name in ("h264","hevc"):
-                attempts.insert(0,["-c","copy",*(["-tag:v","hvc1"] if codec_name=="hevc" else [])])
-        for n,codec in enumerate(attempts,1):
-            try:
-                ff([*media,*codec,*finish],cwd=work)
-                break
-            except RuntimeError:
-                if n==len(attempts):
-                    raise
+    pictured,_,sound,codec_name = subtitles.probe(source)
+    whole = start==0 and length>=total-.05
+    logo = opt.get("logo") if (opt.get("logo") or {}).get("path") and Path(opt["logo"]["path"]).is_file() else None
+    cut = [] if whole and keep and not voice else ["-ss",start,"-t",length]
+    media = [*cut,"-i",source] if pictured else ["-f","lavfi","-i",f"color=c=0x15151b:s={width}x{height}:r=30","-ss",start,"-t",length,"-i",source]
+    inputs = 1 if pictured else 2
+    audio = f"{inputs-1}:a:0?"
+    if voice:
+        media += ["-i",work/"mix.wav"]
+        audio = f"{inputs}:a:0"
+        inputs += 1
+    if logo:
+        media += ["-i",logo["path"]]
+        shape,_,draw = vf.partition(",ass=")
+        filters = ["-filter_complex",subtitles.with_logo(shape,logo,width,height,0,inputs)+(",ass="+draw if draw else "")+"[out]","-map","[out]"]
     else:
-        ff([*media,*picture,"-af","loudnorm=I=-16:TP=-1.5:LRA=11","-c:a","aac",*finish],cwd=work)
+        filters = ["-map","0:v:0","-vf",vf]
+    ending = ["-map",audio,*([] if cut==[] and pictured else ["-t",length]),"-movflags","+faststart","preview.tmp.mp4"]
+    attempts = []
+    if keep and pictured and cut==[] and style["output"]=="file" and not logo and opt.get("layout")=="Original shape" and codec_name in ("h264","hevc") and sound in ("aac","mp3",""):
+        # Nothing is drawn, so the original picture and sound are copied exactly.
+        attempts.append([*media,"-map","0:v:0","-c","copy",*(["-tag:v","hvc1"] if codec_name=="hevc" else []),*ending])
+    # A finished edit keeps its own sound. Copy it exactly when common players and YouTube can play it in an MP4.
+    sounds = [["-c:a","aac","-b:a","256k"]] if keep else [["-af","loudnorm=I=-16:TP=-1.5:LRA=11","-ar","48000","-c:a","aac","-b:a","192k"]]
+    if keep and cut==[] and sound in ("aac","mp3"):
+        sounds.insert(0,["-c:a","copy"])
+    for picture in video_codecs(keep):
+        attempts += [[*media,*filters,*picture,*track,*ending] for track in sounds]
+    for n,attempt in enumerate(attempts,1):
+        try:
+            ff_progress(attempt,length,reporter(j,"Making the video",75,99),cwd=work)
+            break
+        except RuntimeError:
+            if n==len(attempts):
+                raise
     (work/"preview.tmp.mp4").replace(work/"preview.mp4")
     title = opt.get("angle") or next((c["text"] for c in cues if len(c["text"])>12), Path(job["name"]).stem)
     description = "\n".join(x for x in [opt.get("angle"),opt.get("credit")] if x)
@@ -318,9 +420,10 @@ def process(job):
         description += "\n\nSource: " + opt.get("credit","")
         title = title.replace("<","").replace(">","")
         description = description.replace("<","").replace(">","")
-    return ("Needs review" if notes else "Ready"),dict(title=title[:96],notes=notes,language=lang,
-        description=description,
-        duration=length, start=start,reason=reason,short=height>width and length<=180)
+    result = dict(title=title[:96],notes=notes,language=lang,translated=translated,description=description,
+        duration=length,start=start,reason=reason,short=height>width and length<=180)
+    result["saved"] = save_finished(job,result)
+    return ("Needs review" if notes and not opt.get("checked") else "Ready"),result
 
 
 def worker():
@@ -357,6 +460,23 @@ def launch():
         if globals().get("_thread") and _thread.is_alive():
             return
         with connect() as db:
-            db.execute("UPDATE jobs SET status='Queued',step='Resuming' WHERE status='Working'")
+            for row in db.execute("SELECT id,result FROM jobs WHERE status='Working'").fetchall():
+                tries = json.loads(row["result"] or "{}").get("tries",0)+1
+                if tries > 2:
+                    db.execute("UPDATE jobs SET status='Failed',step='Retry available',ended=?,error=? WHERE id=?",
+                               (time.time(),"The app closed several times while working on this video. Retry it with the Fastest setting.",row["id"]))
+                else:
+                    db.execute("UPDATE jobs SET status='Queued',step='Resuming',result=? WHERE id=?",(json.dumps(dict(tries=tries)),row["id"]))
         _thread=threading.Thread(target=worker,daemon=True)
         _thread.start()
+        threading.Thread(target=prepare,daemon=True).start()
+
+
+def prepare():
+    """Get slow first-time work out of the way while someone chooses a video."""
+    try:
+        encoder()
+        speech.fetch()
+    except Exception:
+        # Without internet the job itself explains what is missing.
+        pass

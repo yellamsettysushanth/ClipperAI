@@ -73,27 +73,46 @@ try {
     $media = Join-Path $app 'windows\ffmpeg'
     if (-not (Test-Path -LiteralPath "$media\ffmpeg.exe") -or -not (Test-Path -LiteralPath "$media\ffprobe.exe")) {
         Write-Host 'Downloading FFmpeg (video tools). This can take a few minutes...'
-        $temp = Join-Path ([IO.Path]::GetTempPath()) ('clipper-' + [guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path $temp | Out-Null
-        try {
-            Invoke-WebRequest -UseBasicParsing 'https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip' -OutFile "$temp\ffmpeg.zip"
-            Expand-Archive -LiteralPath "$temp\ffmpeg.zip" -DestinationPath "$temp\files"
-            New-Item -ItemType Directory -Path $media -Force | Out-Null
-            foreach ($name in 'ffprobe.exe', 'ffmpeg.exe') {
-                $file = Get-ChildItem -LiteralPath "$temp\files" -Recurse -Filter $name | Select-Object -First 1
-                if (-not $file) { throw "The FFmpeg download did not contain $name." }
-                Copy-Item -LiteralPath $file.FullName -Destination $media -Force
+        # The first address is unavailable for a short time while its publisher updates it, so there is a second one.
+        $sources = 'https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip',
+                   'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
+        $ready = $false
+        foreach ($try in 1..3) {
+            foreach ($source in $sources) {
+                $temp = Join-Path ([IO.Path]::GetTempPath()) ('clipper-' + [guid]::NewGuid().ToString('N'))
+                New-Item -ItemType Directory -Path $temp | Out-Null
+                try {
+                    Invoke-WebRequest -UseBasicParsing $source -OutFile "$temp\ffmpeg.zip"
+                    Expand-Archive -LiteralPath "$temp\ffmpeg.zip" -DestinationPath "$temp\files"
+                    $found = @{}
+                    foreach ($name in 'ffprobe.exe', 'ffmpeg.exe') {
+                        $found[$name] = Get-ChildItem -LiteralPath "$temp\files" -Recurse -Filter $name | Select-Object -First 1
+                        if (-not $found[$name]) { throw "The download did not contain $name." }
+                    }
+                    # Subtitles need the ass filter, so make sure this copy has it and runs on this computer.
+                    $filters = & $found['ffmpeg.exe'].FullName -hide_banner -loglevel error -filters | Out-String
+                    if ($LASTEXITCODE -ne 0 -or $filters -notmatch '\sass\s') { throw 'The download cannot draw subtitles.' }
+                    New-Item -ItemType Directory -Path $media -Force | Out-Null
+                    foreach ($name in 'ffprobe.exe', 'ffmpeg.exe') { Copy-Item -LiteralPath $found[$name].FullName -Destination $media -Force }
+                    $ready = $true
+                } catch {
+                    Write-Host "  $(([Uri]$source).Host) did not work: $($_.Exception.Message)"
+                } finally {
+                    Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+                }
+                if ($ready) { break }
             }
-        } finally {
-            Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+            if ($ready) { break }
+            if ($try -lt 3) { Write-Host '  Trying again in 20 seconds...'; Start-Sleep -Seconds 20 }
         }
+        if (-not $ready) { throw 'The video tools could not be downloaded. Check your internet connection and run Start-Windows.bat again.' }
     }
 
     $env:PATH = "$media;$env:PATH"
     $env:PYTHONUTF8 = '1'
     $env:STREAMLIT_BROWSER_GATHER_USAGE_STATS = 'false'
     Write-Host "Studio address: $address - keep this window open."
-    $server = Start-Process -FilePath $venv -NoNewWindow -PassThru -ArgumentList '-m streamlit run app.py --server.address 127.0.0.1 --server.port 8642 --server.headless true --server.maxUploadSize 512'
+    $server = Start-Process -FilePath $venv -NoNewWindow -PassThru -ArgumentList '-m streamlit run app.py --server.address 127.0.0.1 --server.port 8642 --server.headless true'
     $null = $server.Handle
     for ($i = 0; $i -lt 90 -and -not $server.HasExited; $i++) {
         if (Test-Running) { Start-Process $address; break }

@@ -1,7 +1,8 @@
 # Clipper.ai for Windows and Mac
 
-Add subtitles to your videos and get them ready for YouTube. Pick the font, size, color and
-position, fix any wrong words, and download the finished video. It runs on your own computer.
+Add accurate subtitles to any video and get it ready for YouTube, Shorts or Instagram. Translate them,
+style them, fix any wrong words, and download the finished video. It runs on your own computer, so
+your videos stay private and there is no size limit.
 
 ## Download
 
@@ -35,43 +36,67 @@ position, fix any wrong words, and download the finished video. It runs on your 
 ## How to add subtitles to your video
 
 ### 1. Add your video
-In **Import**, keep **Add subtitles to my finished video** selected and drop in your video. If it
-is over 512 MB, paste the file's path instead.
+Drop in a video or sound file of any size. Files go straight to your disk, so there is no upload
+limit. To skip the copy completely, open **Use a file without uploading it** and paste its path.
 
-![The Import page with the finished video option selected](docs/1-add-video.png)
+Choose the **Language spoken** if you know it, because that is more accurate than detecting it. Add
+names and special words so they are spelled correctly. Then click **Create subtitles**.
 
-### 2. Choose how the subtitles look
-Start from a ready-made style, then change anything you like. The preview shows how it will look.
+![The Import page](docs/1-add-video.png)
 
-![Subtitle controls beside a live preview](docs/2-choose-style.png)
+You can also start from your own .srt or .vtt file, or type the subtitles yourself.
 
-- **Font:** 9 included fonts, common Windows and Mac fonts, or your own .ttf/.otf file, plus
-  size, letter spacing, bold, italic and ALL CAPS.
-- **Position:** top to bottom, left/center/right, or Custom to place it exactly.
-- **Colors:** text, outline, shadow and a see-through background box.
-- **Words and motion:** words on screen at once, spoken-word highlight, Fade and Pop.
-- **Where should subtitles go?** On the video, in a separate YouTube subtitle file, or both.
+### 2. Check the words
+The video opens by itself when its subtitles are ready. Click a line to fix it. Words the app was
+unsure about are listed under **Check**. **Find** and **Replace with** fixes a word everywhere.
 
-**Remember style** saves your choices for next time.
+![Checking the words beside the video](docs/2-check-words.png)
 
-### 3. Make the video
-Click **Add to queue** and follow it in **Queue**. The first video takes longer because the speech
-recognition model downloads once.
+### 3. Choose the look
+Start from a ready-made style, then change anything. The preview uses your own video.
 
-### 4. Check the words
-Open **Review edits** and click **Refresh drafts**. Automatic subtitles can mishear words, so open
-**Fix the words or timing** and correct any mistakes. Then click **Render revised draft**.
+![Subtitle look with a live preview](docs/3-choose-look.png)
 
-![The table for correcting subtitle words and times](docs/3-fix-words.png)
+- **Font:** 9 included fonts, common Windows and Mac fonts, or your own .ttf/.otf file.
+- **Position and colors:** place subtitles anywhere, with outline, shadow or a background box.
+- **Words and motion:** color, box, enlarge or fill each word as it is spoken, plus Fade, Pop and Glide.
+- **Video shape:** same as your video, vertical 9:16, Instagram 4:5, square or wide 16:9.
+- **Logo:** add your logo in any corner.
+- **Save this look** keeps your choices to use again.
 
-### 5. Download it
-Click **Download MP4**. For subtitles viewers can turn on or off, also download the **.srt** file.
-In YouTube Studio, open the video's Subtitles page, choose Upload file, then With timing. Uploads
-from the app's **YouTube** tab attach the subtitle file for you unless you chose
-**On the video only**.
+### 4. Make the video
+Click **Make the video**, then **Download video**. A copy is also saved in the **Finished** folder
+inside Movies/ClipperAI on Mac or Videos\\ClipperAI on Windows. Subtitles also download as SRT, VTT
+or plain text.
 
-This mode never trims or crops. It keeps the video's resolution and frame rate, and does not
-change the sound level.
+For subtitles viewers can turn on or off, open the video's Subtitles page in YouTube Studio, choose
+Upload file, then With timing, and add the SRT file.
+
+"Same as my video" never trims or crops. It keeps the resolution, frame rate and sound level.
+
+### Translate
+Choose **Translate subtitles into** when you add a video, or open **Language, accuracy and
+translation** later. The original subtitles stay available. Automatic translation makes mistakes,
+so ask someone who speaks the language to check it.
+
+## Accuracy and speed
+| Setting | Use it for |
+|---|---|
+| **Accurate** | Most videos |
+| **Fastest** | Clear English speech when time matters most |
+| **Most accurate, slowest** | Difficult sound or other languages |
+
+- Quiet voices are evened out before the app listens, so they are not skipped.
+- Apple chip Macs use the graphics chip. PCs use an NVIDIA graphics card if its software is set up,
+  otherwise the processor.
+- Video export uses Apple, NVIDIA, Intel or AMD video hardware when it is available.
+- The first video takes longer because the speech model downloads once (about 1.6 GB). The first
+  translation downloads about 3 GB.
+- In tests on public recordings, including quiet ones, about 91 to 95% of English words were right,
+  65 to 73% of Hindi, 33 to 50% of Tamil and 24 to 36% of Telugu. The higher figures for Hindi, Tamil
+  and Telugu are with **Most accurate, slowest**. Many misses were spelling differences.
+- No automatic tool gets every word right. Accuracy depends on the language and the recording, so
+  always check the words before you publish.
 
 ## If something goes wrong
 
@@ -79,8 +104,10 @@ change the sound level.
 |---|---|
 | The browser page doesn't open | Wait for setup to finish, then go to http://127.0.0.1:8642 |
 | An old version opens | Close every older Clipper.ai window, then start the new one |
-| "This video has no sound" | The video needs speech for automatic subtitles |
+| "This video has no sound" | The video needs speech for automatic subtitles. You can type them instead |
 | A video failed | Open **Queue**, read the message, and click **Retry** |
+| Words are wrong or in the wrong language | Open **Language, accuracy and translation**, set the language, and click **Update subtitles** |
+| It is slow | Choose **Fastest**, and close other heavy apps |
 | You want to test it first | Click **Try a sample clip** in **Import** |
 
 # More features
@@ -92,9 +119,7 @@ from this YouTube link**. The app downloads it into the local job folder, then s
 highlights for you to choose. A live broadcast finishes downloading when the broadcast
 ends; this version does not generate highlights while it is still live. YouTube may
 restrict some sources, and you should only use footage you have the right to edit.
-For a long stream.ts or a file above 512 MB, use its path. Browser imports are held
-in memory during transfer; use paths for large batches. There is no fixed number
-of jobs. Input copies, previews and job records use disk space under
+There is no limit on size or number of videos. Input copies, previews and job records use disk space under
 ~/Movies/ClipperAI on Mac, or Videos\ClipperAI in your user folder on Windows.
 Keep local path inputs in place until all their revisions finish.
 
@@ -108,7 +133,7 @@ Full frame fits the whole source in a vertical canvas. Center crop fills the
 portrait frame. The app trims quiet clip edges, normalizes audio, and can burn
 timed captions into the MP4. Automatic captions and scores can be wrong.
 All subtitle choices above also work for clips. In **Review edits**, change the style and
-render a revised draft; the original preview remains available.
+make the video again; the earlier version remains available.
 Check names, framing, and whether the highlight makes sense without context.
 The current editor is optimized for footage with audio. For silent footage, turn
 off captions and use Existing clips. Full recording discovery needs audio.
@@ -171,8 +196,8 @@ https://myaccount.google.com/permissions, close the studio, and remove token.jso
 from that folder. For API details, see https://developers.google.com/youtube/v3.
 
 ## Storage
-Download any MP4 you want to keep independently. Browser-uploaded inputs are
-saved once by file content in the sources subfolder. Clips from the same file
+Download any MP4 you want to keep independently. Files you drop in are
+copied once to the sources subfolder. Delete old copies there when you need space. Clips from the same file
 queued more than once may be flagged for review. This is exact-source detection,
 not visual near-duplicate matching. Each draft has its own output folder.
 

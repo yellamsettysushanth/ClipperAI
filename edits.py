@@ -2,6 +2,8 @@ import json
 import re
 import urllib.request
 
+from subtitles import LAYOUTS
+
 
 def suggest(prompt,model):
     req=urllib.request.Request("http://127.0.0.1:11434/api/generate",
@@ -15,11 +17,11 @@ def revise(options, words, duration, model=""):
     opt=dict(options)
     normalized=words.lower().strip()
     if model:
-        result=suggest("Translate the user's video edit into a JSON object. Allowed keys only: start (seconds), length (seconds), layout ('Full frame', 'Center crop' or 'Original shape'), replace_from, replace_to (strings), captions (boolean). Current settings: "+json.dumps({k:opt.get(k) for k in ["start","length","layout","captions"]})+" Source duration seconds: "+str(duration)+" User edit: "+words,model)
+        result=suggest("Translate the user's video edit into a JSON object. Allowed keys only: start (seconds), length (seconds), layout (one of "+", ".join(LAYOUTS)+"), replace_from, replace_to (strings), captions (boolean). Current settings: "+json.dumps({k:opt.get(k) for k in ["start","length","layout","captions"]})+" Source duration seconds: "+str(duration)+" User edit: "+words,model)
         for key,value in result.items():
             if key in ("start","length"):
                 opt[key]=float(value)
-            elif key=="layout" and value in ("Full frame","Center crop","Original shape"):
+            elif key=="layout" and value in LAYOUTS:
                 opt[key]=value
             elif key in ("replace_from","replace_to") and isinstance(value,str):
                 opt[key]=value

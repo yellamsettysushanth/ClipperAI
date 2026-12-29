@@ -30,4 +30,4 @@ echo "Studio address: http://127.0.0.1:8642 — keep this window open."
     if curl -fsS http://127.0.0.1:8642/_stcore/health >/dev/null 2>&1; then open http://127.0.0.1:8642; break; fi
     sleep 1
   done ) &
-exec .venv/bin/python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8642 --server.headless true --server.maxUploadSize 512
+exec .venv/bin/python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8642 --server.headless true
